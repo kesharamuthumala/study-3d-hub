@@ -8,6 +8,10 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0d1322);
 scene.fog = new THREE.FogExp2(0x0d1322, 0.024);
 
+// Default overview camera position & look-at target
+const DEFAULT_CAMERA_POS = new THREE.Vector3(0, 5.5, 11.5);
+const DEFAULT_TARGET_POS = new THREE.Vector3(0, 0.2, 0);
+
 // 2. Camera
 const camera = new THREE.PerspectiveCamera(
   48,
@@ -15,7 +19,7 @@ const camera = new THREE.PerspectiveCamera(
   0.1,
   1000
 );
-camera.position.set(0, 5.5, 11.5);
+camera.position.copy(DEFAULT_CAMERA_POS);
 
 // 3. Renderer with soft shadows & tone mapping
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -31,9 +35,14 @@ container.appendChild(renderer.domElement);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
-controls.target.set(0, 0.2, 0);
-controls.minDistance = 2.8;
-controls.maxDistance = 24;
+controls.target.copy(DEFAULT_TARGET_POS);
+controls.minDistance = 2.4;
+controls.maxDistance = 26;
+
+// Camera focus-lock state
+let lockedSessionId = null;
+const desiredCameraPos = new THREE.Vector3().copy(DEFAULT_CAMERA_POS);
+const desiredTargetPos = new THREE.Vector3().copy(DEFAULT_TARGET_POS);
 
 // 5. Lighting setup
 const hemiLight = new THREE.HemisphereLight(0x9ec5ff, 0x3b281c, 0.85);
@@ -167,13 +176,11 @@ const grassTopTex = createNaturalGroundTexture({
 const islandsContainer = new THREE.Group();
 scene.add(islandsContainer);
 
-// Stores references by session.id so we can animate or focus them later
+// Stores references by session.id
 const islandEntries = new Map();
 
 /**
  * Builds one floating study island with an open book for a study session.
- * @param {object} session - { id, title, minutes, completed }
- * @param {number} index - used to vary subtle seed offsets
  */
 function createStudyIsland(session, index = 0) {
   const seedBase = index * 37 + 11;
@@ -438,10 +445,8 @@ function createStudyIsland(session, index = 0) {
 
 /**
  * Clears existing islands and lays out islands for a list of study sessions.
- * Exposed on window so app.js can call it easily later.
  */
 export function renderSessionIslands(sessions = []) {
-  // Remove old islands
   while (islandsContainer.children.length > 0) {
     islandsContainer.remove(islandsContainer.children[0]);
   }
@@ -450,7 +455,6 @@ export function renderSessionIslands(sessions = []) {
   const count = sessions.length;
   if (count === 0) return;
 
-  // Spread islands cleanly so they don't collide
   const spacing = 7.2;
   const radius = count === 1 ? 0 : Math.max(4.5, (count * spacing) / (2 * Math.PI));
 
@@ -471,9 +475,54 @@ export function renderSessionIslands(sessions = []) {
     islandsContainer.add(entry.group);
     islandEntries.set(session.id, entry);
   });
+
+  // If currently locked onto a session that still exists, refresh desired camera coordinates
+  if (lockedSessionId && islandEntries.has(lockedSessionId)) {
+    focusSessionIsland(lockedSessionId);
+  }
+}
+
+/**
+ * Smoothly locks the camera onto the island matching sessionId.
+ */
+export function focusSessionIsland(sessionId) {
+  const entry = islandEntries.get(sessionId);
+  if (!entry) {
+    console.warn(`No island found for sessionId: "${sessionId}"`);
+    return false;
+  }
+
+  lockedSessionId = sessionId;
+
+  // Aim at the book/island top center
+  desiredTargetPos.set(entry.baseX, 0.5, entry.baseZ);
+
+  // Position camera slightly out from center along the radial direction so it looks inward cleanly
+  const radialLen = Math.hypot(entry.baseX, entry.baseZ);
+  const dirX = radialLen > 0.001 ? entry.baseX / radialLen : 0;
+  const dirZ = radialLen > 0.001 ? entry.baseZ / radialLen : 1;
+
+  desiredCameraPos.set(
+    entry.baseX + dirX * 3.8 + 1.2,
+    3.1,
+    entry.baseZ + dirZ * 3.8 + 1.6
+  );
+
+  return true;
+}
+
+/**
+ * Smoothly unlocks focus and returns the camera to the full overview.
+ */
+export function unlockCamera() {
+  lockedSessionId = null;
+  desiredTargetPos.copy(DEFAULT_TARGET_POS);
+  desiredCameraPos.copy(DEFAULT_CAMERA_POS);
 }
 
 window.renderSessionIslands = renderSessionIslands;
+window.focusSessionIsland = focusSessionIsland;
+window.unlockCamera = unlockCamera;
 
 // Resize handler
 window.addEventListener('resize', () => {
@@ -501,13 +550,18 @@ function animate() {
     }
   });
 
+  // Smoothly interpolate camera target and camera position toward desired state
+  const lerpAlpha = 0.055;
+  controls.target.lerp(desiredTargetPos, lerpAlpha);
+  camera.position.lerp(desiredCameraPos, lerpAlpha);
+
   controls.update();
   renderer.render(scene, camera);
 }
 
 animate();
 
-// Demo sessions so you can see multiple islands right now
+// Demo sessions so you can test right now
 renderSessionIslands([
   { id: 's1', title: 'Circuit Analysis', minutes: 45, completed: true },
   { id: 's2', title: 'C# Lab Prep', minutes: 60, completed: false },
