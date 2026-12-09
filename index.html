@@ -3,21 +3,277 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>3D Study & Task Hub</title>
+  <title>Study 3D Hub — Floating Island Session Planner</title>
+  <link rel="icon" href="data:," />
   <link rel="stylesheet" href="style.css" />
-  <style>
-    html, body, #scene-container {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: #141b2d;
-    }
-  </style>
 </head>
 <body>
+  <!-- Animated procedural wallpaper canvas behind the 3D scene -->
+  <div id="wallpaper-layer" class="wallpaper-layer hidden" aria-hidden="true">
+    <canvas id="wallpaper-canvas"></canvas>
+    <div class="wallpaper-scrim"></div>
+  </div>
+
+  <!-- Full-screen Three.js 3D world -->
   <div id="scene-container"></div>
+
+  <!-- Top-center compact calendar pill showing active/today date -->
+  <button type="button" id="top-calendar-btn" class="top-calendar-pill" title="Open full calendar">
+    <span class="cal-icon">📅</span>
+    <span id="top-calendar-label">Loading date...</span>
+  </button>
+
+  <!-- Slim left icon rail -->
+  <nav id="left-rail" class="left-rail" aria-label="App sections">
+    <button type="button" class="rail-btn active" data-panel="add" title="Add Session & Islands">
+      <span class="rail-glyph">+</span>
+      <span class="rail-text">Add</span>
+    </button>
+    <button type="button" class="rail-btn" data-panel="summary" title="Study Time Summary & Goals">
+      <span class="rail-glyph">◔</span>
+      <span class="rail-text">Summary</span>
+    </button>
+    <button type="button" class="rail-btn" data-panel="tools" title="Wallpaper, Mood & Data">
+      <span class="rail-glyph">⚙</span>
+      <span class="rail-text">More</span>
+    </button>
+    <button type="button" class="rail-btn" data-panel="about" title="About Us">
+      <span class="rail-glyph">i</span>
+      <span class="rail-text">About</span>
+    </button>
+    <button type="button" id="close-drawer-btn" class="rail-btn" title="Collapse panel">
+      <span class="rail-glyph">‹</span>
+      <span class="rail-text">Hide</span>
+    </button>
+  </nav>
+
+  <!-- Collapsible left drawer -->
+  <aside id="left-drawer" class="left-drawer">
+    <!-- Panel 1: Add Sessions & View Day's Islands -->
+    <section id="panel-add" class="drawer-view">
+      <header class="drawer-header">
+        <h1>Study 3D Hub</h1>
+        <p class="drawer-sub">Selected date: <strong id="drawer-selected-date">—</strong></p>
+      </header>
+
+      <form id="session-form" class="add-card">
+        <div class="card-label">Add Study Session &amp; Island</div>
+
+        <input
+          type="text"
+          id="session-title"
+          placeholder="Subject name (e.g., Computer Engineering)"
+          required
+        />
+
+        <div class="time-row">
+          <label for="session-minutes">Timer (minutes):</label>
+          <input
+            type="number"
+            id="session-minutes"
+            min="1"
+            max="300"
+            value="25"
+            required
+          />
+        </div>
+
+        <div class="preset-row">
+          <button type="button" class="preset-chip" data-mins="15">15m</button>
+          <button type="button" class="preset-chip" data-mins="25">25m</button>
+          <button type="button" class="preset-chip" data-mins="45">45m</button>
+          <button type="button" class="preset-chip" data-mins="60">60m</button>
+        </div>
+
+        <button type="submit" id="add-session-btn" class="btn btn-primary">
+          + Add Island &amp; Timer
+        </button>
+      </form>
+
+      <div class="sessions-section">
+        <div class="section-header">
+          <h2>Day's Islands</h2>
+          <span id="session-count" class="count-pill">0</span>
+        </div>
+        <ul id="session-list" class="session-list"></ul>
+      </div>
+    </section>
+
+    <!-- Panel 2: Study Summary, Daily Goal & Streak -->
+    <section id="panel-summary" class="drawer-view hidden">
+      <header class="drawer-header">
+        <h2>Study Summary</h2>
+        <p class="drawer-sub">Completed focus sessions, goal &amp; streak</p>
+      </header>
+
+      <div class="stats-grid">
+        <div class="mini-stat">
+          <span class="mini-stat-label">Study Streak</span>
+          <strong id="streak-value" class="mini-stat-val">0 days</strong>
+        </div>
+        <div class="mini-stat">
+          <span class="mini-stat-label">Daily Goal</span>
+          <strong id="daily-goal-text" class="mini-stat-val">0 / 120m</strong>
+        </div>
+      </div>
+
+      <div class="goal-progress-wrap">
+        <div id="daily-goal-bar" class="goal-progress-bar"></div>
+      </div>
+
+      <div class="top-subject-card">
+        <div class="top-subject-label">Most Studied Subject</div>
+        <div id="most-studied-subject" class="top-subject-value">No completed sessions yet</div>
+        <div id="most-studied-meta" class="top-subject-meta">Finish a session timer to track stats</div>
+      </div>
+
+      <div class="range-tabs" role="tablist">
+        <button type="button" class="range-tab active" data-range="day">Day</button>
+        <button type="button" class="range-tab" data-range="week">Week</button>
+        <button type="button" class="range-tab" data-range="month">Month</button>
+      </div>
+
+      <div class="total-banner">
+        <span>Total Studied</span>
+        <strong id="range-total-time">0 mins</strong>
+      </div>
+
+      <ul id="summary-subject-list" class="summary-list"></ul>
+    </section>
+
+    <!-- Panel 3: Animated Wallpaper, Sky Mood, Daily Target & Data Backup -->
+    <section id="panel-tools" class="drawer-view hidden">
+      <header class="drawer-header">
+        <h2>Wallpaper &amp; Data</h2>
+        <p class="drawer-sub">Animated wallpapers, mood, goal &amp; backups</p>
+      </header>
+
+      <div class="tool-block">
+        <label for="wallpaper-select" class="card-label">Animated Wallpaper</label>
+        <select id="wallpaper-select" class="select-input">
+          <option value="none">None (3D Sky Background)</option>
+          <option value="forest">Forest &amp; Trees</option>
+          <option value="night-sea">Night Sea</option>
+          <option value="day-sea">Day Sea</option>
+          <option value="mountains">Mountains</option>
+          <option value="space">Space</option>
+        </select>
+      </div>
+
+      <div class="tool-block">
+        <div class="card-label">3D Scene Mood</div>
+        <div class="mood-row">
+          <button type="button" class="mood-btn active" data-mood="night">Night</button>
+          <button type="button" class="mood-btn" data-mood="dusk">Dusk</button>
+          <button type="button" class="mood-btn" data-mood="day">Day</button>
+        </div>
+      </div>
+
+      <div class="tool-block">
+        <label for="daily-goal-input" class="card-label">Daily Goal (minutes)</label>
+        <div class="inline-goal-row">
+          <input type="number" id="daily-goal-input" min="15" max="900" step="5" value="120" />
+          <button type="button" id="save-goal-btn" class="btn btn-secondary btn-sm">Save Goal</button>
+        </div>
+      </div>
+
+      <div class="tool-block">
+        <div class="card-label">Sessions &amp; Backup</div>
+        <div class="tool-stack">
+          <button type="button" id="load-sample-btn" class="btn btn-secondary btn-sm">
+            Load Sample Study Day
+          </button>
+          <button type="button" id="export-json-btn" class="btn btn-secondary btn-sm">
+            Export Sessions (.json)
+          </button>
+          <label class="btn btn-secondary btn-sm file-upload-label">
+            Import Backup (.json)
+            <input type="file" id="import-json-input" accept="application/json" hidden />
+          </label>
+          <button type="button" id="reset-all-btn" class="btn btn-danger btn-sm">
+            Clear All Sessions
+          </button>
+        </div>
+      </div>
+
+      <p class="shortcut-hint">Shortcuts: <strong>Space</strong> pause/resume • <strong>Esc</strong> close/unlock</p>
+    </section>
+
+    <!-- Panel 4: About Us (intentionally empty for now) -->
+    <section id="panel-about" class="drawer-view hidden">
+      <header class="drawer-header">
+        <h2>About Us</h2>
+        <p class="drawer-sub"></p>
+      </header>
+      <div class="about-empty-space"></div>
+    </section>
+  </aside>
+
+  <!-- Edit Session Modal -->
+  <div id="edit-modal" class="modal-backdrop hidden">
+    <form id="edit-session-form" class="modal-card">
+      <h3>Edit Study Session</h3>
+      <label class="modal-field">
+        <span>Subject Name</span>
+        <input type="text" id="edit-title-input" required />
+      </label>
+      <label class="modal-field">
+        <span>Timer (minutes)</span>
+        <input type="number" id="edit-minutes-input" min="1" max="300" required />
+      </label>
+      <label class="modal-field">
+        <span>Date</span>
+        <input type="date" id="edit-date-input" required />
+      </label>
+      <div class="modal-actions">
+        <button type="button" id="edit-cancel-btn" class="btn btn-secondary btn-sm">Cancel</button>
+        <button type="submit" class="btn btn-primary btn-sm">Save Changes</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Full-screen Calendar Modal over blurred 3D islands -->
+  <div id="calendar-modal" class="modal-backdrop hidden">
+    <div class="calendar-card" role="dialog" aria-modal="true" aria-label="Study Calendar">
+      <div class="cal-top-bar">
+        <div class="cal-nav-group">
+          <button type="button" id="cal-prev-month" class="btn btn-secondary btn-sm">‹</button>
+          <h2 id="cal-month-title" class="cal-month-title">Month Year</h2>
+          <button type="button" id="cal-next-month" class="btn btn-secondary btn-sm">›</button>
+        </div>
+        <div class="cal-top-actions">
+          <button type="button" id="cal-jump-today" class="btn btn-secondary btn-sm">Today</button>
+          <button type="button" id="cal-close-btn" class="btn btn-danger btn-sm">✕ Close</button>
+        </div>
+      </div>
+
+      <div class="cal-weekdays">
+        <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
+      </div>
+      <div id="cal-grid" class="cal-grid"></div>
+
+      <div class="cal-selected-footer">
+        <div>
+          <div class="cal-selected-label">Selected Date</div>
+          <div id="cal-selected-display" class="cal-selected-value">—</div>
+        </div>
+        <button type="button" id="cal-add-for-date-btn" class="btn btn-primary btn-sm">
+          Add Session to This Date
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Compact bottom bar shown only while a session timer is running -->
+  <div id="focus-bar" class="focus-bar hidden">
+    <span id="focus-bar-label" class="focus-bar-label">Focusing</span>
+    <button type="button" id="btn-pause" class="btn btn-secondary">Pause</button>
+    <button type="button" id="btn-unlock" class="btn btn-secondary">Unlock Camera</button>
+    <button type="button" id="btn-stop" class="btn btn-danger">Stop</button>
+  </div>
+
+  <!-- Auto-hiding completion banner -->
+  <div id="done-toast" class="done-toast hidden"></div>
 
   <script type="importmap">
     {
@@ -27,6 +283,9 @@
       }
     }
   </script>
+
+  <script src="wallpaper.js"></script>
   <script type="module" src="scene.js"></script>
+  <script type="module" src="app.js"></script>
 </body>
 </html>

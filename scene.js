@@ -1,18 +1,59 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 
 const container = document.getElementById('scene-container');
 
-// 1. Scene & atmospheric background + subtle distance fog
+// Sky & lighting moods
+const MOODS = {
+  night: {
+    bg: 0x0d1322,
+    fogDensity: 0.022,
+    hemiSky: 0x9ec5ff,
+    hemiGround: 0x3b281c,
+    hemiIntensity: 0.85,
+    sunColor: 0xffe9c7,
+    sunIntensity: 1.85,
+    rimColor: 0x638dff,
+    rimIntensity: 0.65,
+    exposure: 1.06,
+  },
+  dusk: {
+    bg: 0x26172b,
+    fogDensity: 0.02,
+    hemiSky: 0xffb48a,
+    hemiGround: 0x2f1d24,
+    hemiIntensity: 0.95,
+    sunColor: 0xff9e5e,
+    sunIntensity: 2.05,
+    rimColor: 0xc084fc,
+    rimIntensity: 0.75,
+    exposure: 1.08,
+  },
+  day: {
+    bg: 0x5689c8,
+    fogDensity: 0.015,
+    hemiSky: 0xdbeafe,
+    hemiGround: 0x4a3525,
+    hemiIntensity: 1.15,
+    sunColor: 0xfff7e6,
+    sunIntensity: 2.1,
+    rimColor: 0x93c5fd,
+    rimIntensity: 0.55,
+    exposure: 1.04,
+  },
+};
+
+let currentMoodName = 'night';
+let isWallpaperTransparent = false;
+
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0d1322);
-scene.fog = new THREE.FogExp2(0x0d1322, 0.024);
+scene.background = new THREE.Color(MOODS.night.bg);
+scene.fog = new THREE.FogExp2(MOODS.night.bg, MOODS.night.fogDensity);
 
-// Default overview camera position & look-at target
-const DEFAULT_CAMERA_POS = new THREE.Vector3(0, 5.5, 11.5);
-const DEFAULT_TARGET_POS = new THREE.Vector3(0, 0.2, 0);
+const DEFAULT_CAMERA_POS = new THREE.Vector3(-1.6, 6.2, 13.5);
+const DEFAULT_TARGET_POS = new THREE.Vector3(-2.2, 0.2, 0);
 
-// 2. Camera
 const camera = new THREE.PerspectiveCamera(
   48,
   window.innerWidth / window.innerHeight,
@@ -21,40 +62,50 @@ const camera = new THREE.PerspectiveCamera(
 );
 camera.position.copy(DEFAULT_CAMERA_POS);
 
-// 3. Renderer with soft shadows & tone mapping
-const renderer = new THREE.WebGLRenderer({ antialias: true });
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setClearColor(MOODS.night.bg, 1);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.06;
+renderer.toneMappingExposure = MOODS.night.exposure;
 container.appendChild(renderer.domElement);
 
-// 4. OrbitControls
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.setSize(window.innerWidth, window.innerHeight);
+labelRenderer.domElement.style.position = 'fixed';
+labelRenderer.domElement.style.top = '0';
+labelRenderer.domElement.style.left = '0';
+labelRenderer.domElement.style.pointerEvents = 'none';
+labelRenderer.domElement.style.zIndex = '5';
+container.appendChild(labelRenderer.domElement);
+
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.dampingFactor = 0.06;
 controls.target.copy(DEFAULT_TARGET_POS);
 controls.minDistance = 2.4;
-controls.maxDistance = 26;
+controls.maxDistance = 28;
 
-// Camera focus-lock state
 let lockedSessionId = null;
 const desiredCameraPos = new THREE.Vector3().copy(DEFAULT_CAMERA_POS);
 const desiredTargetPos = new THREE.Vector3().copy(DEFAULT_TARGET_POS);
 
-// 5. Lighting setup
-const hemiLight = new THREE.HemisphereLight(0x9ec5ff, 0x3b281c, 0.85);
+const hemiLight = new THREE.HemisphereLight(
+  MOODS.night.hemiSky,
+  MOODS.night.hemiGround,
+  MOODS.night.hemiIntensity
+);
 scene.add(hemiLight);
 
-const sunLight = new THREE.DirectionalLight(0xffe9c7, 1.85);
+const sunLight = new THREE.DirectionalLight(MOODS.night.sunColor, MOODS.night.sunIntensity);
 sunLight.position.set(8, 14, 8);
 sunLight.castShadow = true;
 sunLight.shadow.mapSize.set(1024, 1024);
 sunLight.shadow.camera.near = 2;
 sunLight.shadow.camera.far = 36;
-const d = 10;
+const d = 11;
 sunLight.shadow.camera.left = -d;
 sunLight.shadow.camera.right = d;
 sunLight.shadow.camera.top = d;
@@ -62,17 +113,15 @@ sunLight.shadow.camera.bottom = -d;
 sunLight.shadow.bias = -0.0005;
 scene.add(sunLight);
 
-const rimLight = new THREE.DirectionalLight(0x638dff, 0.65);
+const rimLight = new THREE.DirectionalLight(MOODS.night.rimColor, MOODS.night.rimIntensity);
 rimLight.position.set(-9, 5, -8);
 scene.add(rimLight);
 
-// Deterministic pseudo-random helper so islands look natural and consistent
 function seededRandom(seed) {
   const x = Math.sin(seed * 91.3458) * 47453.5453;
   return x - Math.floor(x);
 }
 
-// Create a natural mottled texture on a 2D canvas
 function createNaturalGroundTexture({
   baseHex,
   patchHexes,
@@ -125,7 +174,6 @@ function createNaturalGroundTexture({
   return tex;
 }
 
-// Helper to add organic vertex jitter
 function jitterGeometry(geometry, amount = 0.08, seed = 1) {
   const pos = geometry.attributes.position;
   for (let i = 0; i < pos.count; i++) {
@@ -144,7 +192,6 @@ function jitterGeometry(geometry, amount = 0.08, seed = 1) {
   return geometry;
 }
 
-// Shared procedural textures for islands
 const rockTex = createNaturalGroundTexture({
   baseHex: '#4a3a31',
   patchHexes: ['#382b24', '#5c493e', '#3d4733'],
@@ -172,16 +219,37 @@ const grassTopTex = createNaturalGroundTexture({
   seed: 9,
 });
 
-// Container holding all active session islands
+function formatMMSS(totalSec) {
+  const safe = Math.max(0, Math.floor(totalSec));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 const islandsContainer = new THREE.Group();
 scene.add(islandsContainer);
 
-// Stores references by session.id
-const islandEntries = new Map();
+const celebrationContainer = new THREE.Group();
+scene.add(celebrationContainer);
 
-/**
- * Builds one floating study island with an open book for a study session.
- */
+const islandEntries = new Map();
+const activeParticles = [];
+
+function disposeObjectTree(obj) {
+  obj.traverse((child) => {
+    if (child.geometry) {
+      child.geometry.dispose();
+    }
+    if (child.material) {
+      if (Array.isArray(child.material)) {
+        child.material.forEach((m) => m.dispose());
+      } else {
+        child.material.dispose();
+      }
+    }
+  });
+}
+
 function createStudyIsland(session, index = 0) {
   const seedBase = index * 37 + 11;
   const islandGroup = new THREE.Group();
@@ -239,7 +307,6 @@ function createStudyIsland(session, index = 0) {
   grassMesh.receiveShadow = true;
   islandGroup.add(grassMesh);
 
-  // Grass tufts around perimeter
   const bladeGeo = new THREE.ConeGeometry(0.025, 0.17, 4);
   bladeGeo.translate(0, 0.085, 0);
   const grassPalette = [0x3b7d42, 0x4b8f48, 0x2e6336, 0x678542];
@@ -277,7 +344,6 @@ function createStudyIsland(session, index = 0) {
     islandGroup.add(tuftGroup);
   }
 
-  // Stones & shrubs
   const stoneMat = new THREE.MeshStandardMaterial({
     map: rockTex,
     roughness: 0.88,
@@ -312,7 +378,6 @@ function createStudyIsland(session, index = 0) {
     islandGroup.add(mesh);
   }
 
-  // Fallen leaves
   const leafItemGeo = new THREE.BoxGeometry(0.07, 0.012, 0.045);
   const fallenLeafMat = new THREE.MeshStandardMaterial({
     color: 0x8c5828,
@@ -333,7 +398,6 @@ function createStudyIsland(session, index = 0) {
     islandGroup.add(fallen);
   }
 
-  // Floating rock shards underneath
   const shards = [];
   for (let i = 0; i < 6; i++) {
     const angle = (i / 6) * Math.PI * 2;
@@ -435,37 +499,84 @@ function createStudyIsland(session, index = 0) {
 
   islandGroup.add(bookGroup);
 
+  const labelDiv = document.createElement('div');
+  labelDiv.className = `island-label${session.completed ? ' completed' : ''}`;
+
+  const subjectEl = document.createElement('div');
+  subjectEl.className = 'island-subject';
+  subjectEl.textContent = session.title;
+
+  const timerEl = document.createElement('div');
+  timerEl.className = 'island-timer';
+  timerEl.textContent = session.completed
+    ? 'Goal Done ✓'
+    : formatMMSS((Number(session.minutes) || 25) * 60);
+
+  const startBtn = document.createElement('button');
+  startBtn.type = 'button';
+  startBtn.className = 'island-start-btn';
+  startBtn.textContent = session.completed ? 'Completed' : 'Start Session';
+  startBtn.disabled = Boolean(session.completed);
+  startBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (typeof window.onIslandStartClick === 'function') {
+      window.onIslandStartClick(session.id);
+    }
+  });
+
+  labelDiv.appendChild(subjectEl);
+  labelDiv.appendChild(timerEl);
+  labelDiv.appendChild(startBtn);
+
+  const labelObject = new CSS2DObject(labelDiv);
+  labelObject.position.set(0, 1.65, 0);
+  islandGroup.add(labelObject);
+
   return {
+    id: session.id,
     group: islandGroup,
     bookGroup,
     shards,
+    labelDiv,
+    labelObject,
+    timerEl,
+    startBtn,
+    targetScale: 1.0,
+    completed: Boolean(session.completed),
     phase: index * 1.35,
   };
 }
 
-/**
- * Clears existing islands and lays out islands for a list of study sessions.
- */
 export function renderSessionIslands(sessions = []) {
+  islandEntries.forEach((entry) => {
+    if (entry.labelObject && entry.labelObject.element) {
+      entry.labelObject.element.remove();
+    }
+    disposeObjectTree(entry.group);
+  });
   while (islandsContainer.children.length > 0) {
     islandsContainer.remove(islandsContainer.children[0]);
   }
   islandEntries.clear();
 
   const count = sessions.length;
-  if (count === 0) return;
+  if (count === 0) {
+    labelRenderer.render(scene, camera);
+    return;
+  }
 
+  const centerOffsetX = 1.6;
   const spacing = 7.2;
-  const radius = count === 1 ? 0 : Math.max(4.5, (count * spacing) / (2 * Math.PI));
+  const radius = count === 1 ? 0 : Math.max(4.4, (count * spacing) / (2 * Math.PI));
 
   sessions.forEach((session, idx) => {
     const entry = createStudyIsland(session, idx);
-    let x = 0;
+    let x = centerOffsetX;
     let z = 0;
 
     if (count > 1) {
       const angle = (idx / count) * Math.PI * 2;
-      x = Math.cos(angle) * radius;
+      x = centerOffsetX + Math.cos(angle) * radius;
       z = Math.sin(angle) * radius;
     }
 
@@ -476,63 +587,152 @@ export function renderSessionIslands(sessions = []) {
     islandEntries.set(session.id, entry);
   });
 
-  // If currently locked onto a session that still exists, refresh desired camera coordinates
   if (lockedSessionId && islandEntries.has(lockedSessionId)) {
     focusSessionIsland(lockedSessionId);
   }
 }
 
-/**
- * Smoothly locks the camera onto the island matching sessionId.
- */
+export function updateIslandTimer(sessionId, secondsLeft, isActive = false) {
+  const entry = islandEntries.get(sessionId);
+  if (!entry) return;
+
+  entry.labelDiv.classList.toggle('active', Boolean(isActive));
+  if (isActive) {
+    entry.timerEl.textContent = formatMMSS(secondsLeft);
+    entry.startBtn.textContent = 'Running...';
+    entry.startBtn.disabled = true;
+  } else if (entry.completed) {
+    entry.timerEl.textContent = 'Goal Done ✓';
+    entry.startBtn.textContent = 'Completed';
+    entry.startBtn.disabled = true;
+  } else {
+    entry.timerEl.textContent = formatMMSS(secondsLeft);
+  }
+}
+
+export function celebrateIslandCompletion(sessionId) {
+  const entry = islandEntries.get(sessionId);
+  if (!entry) return;
+
+  const pGeo = new THREE.OctahedronGeometry(0.08, 0);
+  const colors = [0xf4c430, 0x34d399, 0x93c5fd];
+
+  for (let i = 0; i < 24; i++) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: colors[i % colors.length],
+      transparent: true,
+      opacity: 1,
+    });
+    const mesh = new THREE.Mesh(pGeo, mat);
+    const angle = (i / 24) * Math.PI * 2 + seededRandom(i + 1) * 0.3;
+    const speedR = 0.015 + seededRandom(i + 10) * 0.025;
+
+    mesh.position.set(entry.baseX, 1.0, entry.baseZ);
+    celebrationContainer.add(mesh);
+
+    activeParticles.push({
+      mesh,
+      vx: Math.cos(angle) * speedR,
+      vy: 0.022 + seededRandom(i + 20) * 0.025,
+      vz: Math.sin(angle) * speedR,
+      life: 1.0,
+    });
+  }
+}
+
+export function setSceneMood(moodName) {
+  currentMoodName = MOODS[moodName] ? moodName : 'night';
+  const m = MOODS[currentMoodName];
+
+  if (!isWallpaperTransparent) {
+    scene.background = new THREE.Color(m.bg);
+    scene.fog = new THREE.FogExp2(m.bg, m.fogDensity);
+    renderer.setClearColor(m.bg, 1);
+  }
+
+  hemiLight.color.setHex(m.hemiSky);
+  hemiLight.groundColor.setHex(m.hemiGround);
+  hemiLight.intensity = m.hemiIntensity;
+
+  sunLight.color.setHex(m.sunColor);
+  sunLight.intensity = m.sunIntensity;
+
+  rimLight.color.setHex(m.rimColor);
+  rimLight.intensity = m.rimIntensity;
+
+  renderer.toneMappingExposure = m.exposure;
+}
+
+export function setSceneTransparent(transparent) {
+  isWallpaperTransparent = Boolean(transparent);
+  if (isWallpaperTransparent) {
+    scene.background = null;
+    scene.fog = null;
+    renderer.setClearColor(0x000000, 0);
+  } else {
+    const m = MOODS[currentMoodName] || MOODS.night;
+    scene.background = new THREE.Color(m.bg);
+    scene.fog = new THREE.FogExp2(m.bg, m.fogDensity);
+    renderer.setClearColor(m.bg, 1);
+  }
+}
+
 export function focusSessionIsland(sessionId) {
   const entry = islandEntries.get(sessionId);
-  if (!entry) {
-    console.warn(`No island found for sessionId: "${sessionId}"`);
-    return false;
-  }
+  if (!entry) return false;
 
   lockedSessionId = sessionId;
 
-  // Aim at the book/island top center
-  desiredTargetPos.set(entry.baseX, 0.5, entry.baseZ);
+  islandEntries.forEach((other, id) => {
+    const isFocused = id === sessionId;
+    other.labelDiv.classList.toggle('dimmed-blurred', !isFocused);
+    other.targetScale = isFocused ? 1.06 : 0.82;
+  });
 
-  // Position camera slightly out from center along the radial direction so it looks inward cleanly
+  desiredTargetPos.set(entry.baseX, 0.7, entry.baseZ);
+
   const radialLen = Math.hypot(entry.baseX, entry.baseZ);
   const dirX = radialLen > 0.001 ? entry.baseX / radialLen : 0;
   const dirZ = radialLen > 0.001 ? entry.baseZ / radialLen : 1;
 
   desiredCameraPos.set(
     entry.baseX + dirX * 3.8 + 1.2,
-    3.1,
+    3.2,
     entry.baseZ + dirZ * 3.8 + 1.6
   );
 
   return true;
 }
 
-/**
- * Smoothly unlocks focus and returns the camera to the full overview.
- */
 export function unlockCamera() {
   lockedSessionId = null;
+
+  islandEntries.forEach((entry) => {
+    entry.labelDiv.classList.remove('dimmed-blurred');
+    entry.targetScale = 1.0;
+  });
+
   desiredTargetPos.copy(DEFAULT_TARGET_POS);
   desiredCameraPos.copy(DEFAULT_CAMERA_POS);
 }
 
 window.renderSessionIslands = renderSessionIslands;
+window.updateIslandTimer = updateIslandTimer;
+window.celebrateIslandCompletion = celebrateIslandCompletion;
+window.setSceneMood = setSceneMood;
+window.setSceneTransparent = setSceneTransparent;
 window.focusSessionIsland = focusSessionIsland;
 window.unlockCamera = unlockCamera;
 
-// Resize handler
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  labelRenderer.setSize(window.innerWidth, window.innerHeight);
 });
 
-// 8. Animation loop
 const clock = new THREE.Clock();
+const islandWorldPos = new THREE.Vector3();
 
 function animate() {
   requestAnimationFrame(animate);
@@ -543,27 +743,49 @@ function animate() {
     entry.group.rotation.y = Math.sin(elapsed * 0.35 + entry.phase) * 0.08;
     entry.bookGroup.position.y = 0.39 + Math.sin(elapsed * 2.0 + entry.phase) * 0.015;
 
+    const currentScale = entry.group.scale.x;
+    const nextScale = currentScale + (entry.targetScale - currentScale) * 0.08;
+    entry.group.scale.setScalar(nextScale);
+
     for (const shard of entry.shards) {
       shard.position.y =
         shard.userData.baseY + Math.sin(elapsed * 2.1 + shard.userData.phase) * 0.12;
       shard.rotation.y += 0.01;
     }
+
+    entry.group.getWorldPosition(islandWorldPos);
+    islandWorldPos.y += 1.65;
+    const dist = camera.position.distanceTo(islandWorldPos);
+    const focusBoost = lockedSessionId === entry.id ? 1.24 : 1.0;
+    const rawScale = (12.5 / Math.max(2.5, dist)) * focusBoost;
+    const clampedScale = Math.min(1.85, Math.max(0.65, rawScale));
+    entry.labelDiv.style.transform = `translate(-50%, -100%) scale(${clampedScale.toFixed(3)})`;
   });
 
-  // Smoothly interpolate camera target and camera position toward desired state
+  for (let i = activeParticles.length - 1; i >= 0; i--) {
+    const p = activeParticles[i];
+    p.mesh.position.x += p.vx;
+    p.mesh.position.y += p.vy;
+    p.mesh.position.z += p.vz;
+    p.mesh.rotation.y += 0.06;
+    p.life -= 0.016;
+    p.mesh.material.opacity = Math.max(0, p.life);
+
+    if (p.life <= 0) {
+      celebrationContainer.remove(p.mesh);
+      p.mesh.geometry.dispose();
+      p.mesh.material.dispose();
+      activeParticles.splice(i, 1);
+    }
+  }
+
   const lerpAlpha = 0.055;
   controls.target.lerp(desiredTargetPos, lerpAlpha);
   camera.position.lerp(desiredCameraPos, lerpAlpha);
 
   controls.update();
   renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
 }
 
 animate();
-
-// Demo sessions so you can test right now
-renderSessionIslands([
-  { id: 's1', title: 'Circuit Analysis', minutes: 45, completed: true },
-  { id: 's2', title: 'C# Lab Prep', minutes: 60, completed: false },
-  { id: 's3', title: 'Thermodynamics', minutes: 30, completed: false },
-]);
