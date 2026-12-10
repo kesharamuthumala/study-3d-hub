@@ -1,0 +1,8 @@
+{
+  "name": "Study 3D Hub",
+  "short_name": "Study 3D",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0d1322",
+  "theme_color": "#0d1322"
+}
