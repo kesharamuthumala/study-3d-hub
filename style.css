@@ -853,3 +853,77 @@ body {
 .hidden {
   display: none !important;
 }
+/* Mobile & narrow screen layout */
+@media (max-width: 768px) {
+  body,
+  #scene-container,
+  .wallpaper-layer {
+    height: 100dvh;
+  }
+
+  /* Keep top calendar pill centered with clear breathing room */
+  .top-calendar-pill {
+    top: max(12px, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: calc(100vw - 24px);
+    padding: 8px 14px;
+    font-size: 0.85rem;
+    z-index: 25;
+  }
+
+  /* Move left icon rail to a thumb-friendly bottom navigation bar */
+  .left-rail {
+    top: auto;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    flex-direction: row;
+    width: calc(100vw - 24px);
+    max-width: 440px;
+    justify-content: space-around;
+    padding: 6px 8px;
+    border-radius: 16px;
+    z-index: 30;
+  }
+
+  .rail-btn {
+    flex: 1;
+    min-width: 0;
+    padding: 6px 4px;
+  }
+
+  /* Turn side drawer into a compact bottom sheet so 3D islands stay visible on top */
+  .left-drawer {
+    top: auto;
+    left: 50%;
+    bottom: calc(68px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    width: calc(100vw - 24px);
+    max-width: 440px;
+    max-height: 44dvh;
+    border-radius: 18px;
+    padding: 14px;
+    overflow-y: auto;
+    z-index: 25;
+  }
+
+  /* Keep active timer bar right above the bottom rail */
+  .focus-bar {
+    bottom: calc(70px + env(safe-area-inset-bottom));
+    width: calc(100vw - 24px);
+    max-width: 440px;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
+    padding: 10px 12px;
+    z-index: 28;
+  }
+
+  .calendar-card,
+  .modal-card {
+    width: calc(100vw - 24px);
+    max-width: 420px;
+    padding: 14px;
+  }
+}

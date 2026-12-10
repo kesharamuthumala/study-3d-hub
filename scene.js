@@ -51,8 +51,13 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(MOODS.night.bg);
 scene.fog = new THREE.FogExp2(MOODS.night.bg, MOODS.night.fogDensity);
 
-const DEFAULT_CAMERA_POS = new THREE.Vector3(-1.6, 6.2, 13.5);
-const DEFAULT_TARGET_POS = new THREE.Vector3(-2.2, 0.2, 0);
+const isMobileView = window.innerWidth <= 768;
+const DEFAULT_CAMERA_POS = isMobileView
+  ? new THREE.Vector3(0, 7.2, 16.5)
+  : new THREE.Vector3(-1.6, 6.2, 13.5);
+const DEFAULT_TARGET_POS = isMobileView
+  ? new THREE.Vector3(0, -0.6, 0)
+  : new THREE.Vector3(-2.2, 0.2, 0);
 
 const camera = new THREE.PerspectiveCamera(
   48,
@@ -565,7 +570,7 @@ export function renderSessionIslands(sessions = []) {
     return;
   }
 
-  const centerOffsetX = 1.6;
+  const centerOffsetX = window.innerWidth <= 768 ? 0 : 1.6;
   const spacing = 7.2;
   const radius = count === 1 ? 0 : Math.max(4.4, (count * spacing) / (2 * Math.PI));
 
